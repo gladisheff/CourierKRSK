@@ -269,9 +269,16 @@
     .pkg-btn.warning { border-color: #78350f; color: #fbbf24; }
     .pkg-btn.small { font-size: 10px; padding: 12px 8px; }
 
-    .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; }
-    .empty-state .icon { font-size: 64px; opacity: 0.15; filter: drop-shadow(0 0 10px var(--gold)); }
-    .empty-state .text { color: var(--text-muted); text-align: center; font-size: 14px; line-height: 1.6; }
+    .idle-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 16px 0; min-height: 0; }
+    .idle-clock { font-size: 66px; font-weight: 800; letter-spacing: 2px; margin-right: -2px; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 26px rgba(197,160,89,0.5), 0 0 70px rgba(197,160,89,0.22); }
+    .idle-date { color: var(--gold); font-size: 13px; letter-spacing: 0.8px; text-transform: uppercase; margin-top: 2px; }
+    .idle-weather { margin-top: 14px; display: flex; align-items: center; gap: 14px; padding: 12px 20px; border: 1px solid #2a2a2e; background: linear-gradient(145deg, #1a1a1e, #101012); border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,0.5); }
+    .idle-weather .w-ico { font-size: 32px; filter: drop-shadow(0 0 8px rgba(197,160,89,0.35)); }
+    .idle-weather .w-main { font-size: 28px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+    .idle-weather .w-desc { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+    .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 20px 20px; }
+    .empty-state .icon { font-size: 30px; opacity: 0.22; filter: drop-shadow(0 0 6px var(--gold)); }
+    .empty-state .text { color: var(--text-muted); text-align: center; font-size: 12.5px; line-height: 1.5; }
 
     /* ============ НИЖНЯЯ КОНСОЛЬ ============ */
     .bottom-console {
@@ -437,6 +444,9 @@
     .complete-summary .row, .shift-summary .row { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); margin: 8px 0; }
     .complete-summary .row .val, .shift-summary .row .val { color: var(--text-main); font-weight: 600; }
     .complete-summary .row.total, .shift-summary .row.total { border-top: 1px solid #333; margin-top: 10px; padding-top: 12px; font-size: 18px; font-weight: 800; color: var(--gold); }
+    .ai-advice { margin-top: 12px; background: rgba(197,160,89,0.07); border: 1px solid rgba(197,160,89,0.4); border-radius: 10px; padding: 10px 12px; box-shadow: 0 0 14px rgba(197,160,89,0.15); }
+    .ai-advice-title { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: var(--gold); margin-bottom: 6px; }
+    .ai-advice .ai-line { font-size: 12px; color: #d8d8d8; line-height: 1.45; margin: 4px 0; }
 
     .actual-input-wrap { background: #111; border: 1px solid var(--gold); border-radius: 10px; padding: 14px; margin-bottom: 16px; box-shadow: 0 0 15px rgba(197,160,89,0.1); }
     .actual-input-row input { background: #000; border: 1px solid #444; color: var(--gold-bright); font-size: 28px; width: 100%; }
@@ -552,7 +562,7 @@
         .fab.fuel { right: 136px; }
         .fab.fuel svg { width: 22px; height: 22px; }
         .bottom-console { padding-bottom: calc(env(safe-area-inset-bottom, 0) + 6px); }
-        .empty-state .icon { font-size: 48px; }
+        .empty-state .icon { font-size: 30px; } .idle-clock { font-size: 58px; }
     }
     .rt-chips-row { display: flex; gap: 6px; margin: 8px 0 2px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
     .rt-chips-row::-webkit-scrollbar { display: none; }
@@ -865,7 +875,7 @@
 
 <script>
 /* ===== DIAG: панель ошибок + метка версии ===== */
-window.__APP_VERSION = 'v21.35';
+window.__APP_VERSION = 'v21.38';
 window.addEventListener('error', function(ev){
     var bar = document.getElementById('errPanel');
     if(!bar){ bar = document.createElement('div'); bar.id='errPanel';
@@ -1284,6 +1294,8 @@ function updateConsoleClock() {
     updateLiveTimers();
     updateLiveCardCells();
 }
+updateIdleClock();
+fetchIdleWeather();
 
 // ============ TOAST & CONFIRM ============
 function showToast(msg) {
@@ -1712,6 +1724,7 @@ function startMotionTimerUpdate() {
         updateLiveTimers();
         updateLiveCardCells();
         updateFuelBadge();
+        updateIdleClock();
     }, 1000);
 }
 
@@ -1770,6 +1783,57 @@ function updateDoneBadge() {
     badge.style.display = stats.doneCount > 0 ? 'flex' : 'none';
 }
 
+
+// ============ ЗАСТАВКА: ЧАСЫ И ПОГОДА КРАСНОЯРСКА ============
+const WMO_ICONS = {0:['☀','Ясно'],1:['🌤','Преимущественно ясно'],2:['⛅️','Переменная облачность'],3:['☁️','Пасмурно'],45:['🌫','Туман'],48:['🌫','Изморозь'],51:['🌦','Морось'],53:['🌦','Морось'],55:['🌧','Сильная морось'],56:['🌧','Ледяная морось'],57:['🌧','Ледяная морось'],61:['🌧','Дождь'],63:['🌧','Дождь'],65:['🌧','Сильный дождь'],66:['🌧','Ледяной дождь'],67:['🌧','Ледяной дождь'],71:['🌨','Снег'],73:['🌨','Снег'],75:['❄️','Сильный снег'],77:['❄️','Снежные зёрна'],80:['🌧','Ливень'],81:['🌧','Ливень'],82:['🌧','Сильный ливень'],85:['🌨','Снегопад'],86:['❄️','Сильный снегопад'],95:['⛈','Гроза'],96:['⛈','Гроза с градом'],99:['⛈','Гроза с градом']};
+
+function idleHtml() {
+    return `<div class="idle-box">
+        <div class="idle-clock" id="idleClock">--:--</div>
+        <div class="idle-date" id="idleDate"></div>
+        <div class="idle-weather" id="idleWeather"><span class="w-ico">🌤</span><span class="w-main">—</span><span class="w-desc">Загрузка погоды…</span></div>
+    </div>`;
+}
+function afterIdleRender() {
+    updateIdleClock();
+    fetchIdleWeather();
+}
+function updateIdleClock() {
+    const c = document.getElementById('idleClock');
+    if (!c) return;
+    const n = new Date();
+    const hh = String(n.getHours()).padStart(2, '0');
+    const mm = String(n.getMinutes()).padStart(2, '0');
+    const ss = String(n.getSeconds()).padStart(2, '0');
+    c.textContent = `${hh}:${mm}`;
+    const dEl = document.getElementById('idleDate');
+    if (dEl) dEl.textContent = n.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function paintWeather(d) {
+    const box = document.getElementById('idleWeather');
+    if (!box) return;
+    const [ico, desc] = WMO_ICONS[d.code] || ['🌡', 'Погода'];
+    box.innerHTML = `<span class="w-ico">${ico}</span><span class="w-main">${d.temp}°</span><span class="w-desc">${desc}<br>ощущается ${d.feels}° · ветер ${d.wind} км/ч</span>`;
+}
+async function fetchIdleWeather() {
+    const box = document.getElementById('idleWeather');
+    if (!box) return;
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem('idleWeatherCache') || 'null'); } catch (e) {}
+    if (cached && cached.d && Date.now() - cached.t < 10 * 60 * 1000) { paintWeather(cached.d); return; }
+    try {
+        const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=56.0184&longitude=92.8672&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=Europe%2FKrasnoyarsk');
+        const j = await r.json();
+        const c = j.current;
+        const d = { temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature), code: c.weather_code, wind: Math.round(c.wind_speed_10m) };
+        try { localStorage.setItem('idleWeatherCache', JSON.stringify({ t: Date.now(), d })); } catch (e) {}
+        paintWeather(d);
+    } catch (e) {
+        if (cached && cached.d) { paintWeather(cached.d); }
+        else { const desc = box.querySelector('.w-desc'); if (desc) desc.textContent = 'Погода: нет сети'; }
+    }
+}
+
 // ============ РЕНДЕР ============
 function renderMiddle() {
     const content = document.getElementById('middleContent');
@@ -1780,8 +1844,8 @@ function renderMiddle() {
     updateFabVisibility();
 
     if (state.packages.length === 0) {
-        content.innerHTML = `<div class="empty-state"><div class="icon">📦</div><div class="text">Нет заказов<br>Нажмите <b>+</b> чтобы добавить</div></div>`;
-        updateStats();
+        content.innerHTML = idleHtml() + `<div class="empty-state"><div class="icon">📦</div><div class="text">Нет заказов<br>Нажмите <b>+</b> чтобы добавить</div></div>`;
+        updateStats(); afterIdleRender();
         return;
     }
 
@@ -1792,7 +1856,7 @@ function renderMiddle() {
         html += `<div class="section-label" style="color:#666; font-size:10px; text-transform:uppercase; margin:8px 0 4px; flex-shrink:0;">Активные (${rest.length})</div>`;
         rest.forEach(pkg => { html += renderPkgCard(pkg, pkg.id === state.activePkgId); });
     } else if (!isActiveValid && state.packages.every(p => p.status === 'done' || p.status === 'cancelled')) {
-        html = `<div class="empty-state"><div class="icon">✅</div><div class="text">Все заказы выполнены<br>Нажмите <b>+</b> чтобы добавить</div></div>`;
+        html = idleHtml() + `<div class="empty-state"><div class="icon">✅</div><div class="text">Все заказы выполнены<br>Нажмите <b>+</b> чтобы добавить</div></div>`;
     }
     content.innerHTML = html;
     updateStats();
@@ -2447,6 +2511,7 @@ function showShiftSummary() {
         <div class="row"><span>Расчётно:</span><span class="val">${stats.totalCalc.toFixed(0)} ₽</span></div>
         <div class="row"><span>Фактически:</span><span class="val">${stats.totalActual.toFixed(0)} ₽</span></div>
         <div class="row total"><span>Разница:</span><span class="val" style="color:${stats.totalDiff >= 0 ? '#34d399' : '#f87171'}">${stats.totalDiff >= 0 ? '+' : ''}${stats.totalDiff.toFixed(0)} ₽</span></div>
+        <div class="ai-advice"><div class="ai-advice-title">СОВЕТ ИИ</div>${buildAiAdvice('summary').map(t => '<div class="ai-line">' + t + '</div>').join('')}</div>
     `;
         const prevEl = document.getElementById('sharePreview');
     if (prevEl) { prevEl.style.display = 'none'; prevEl.removeAttribute('src'); }
@@ -2504,12 +2569,94 @@ function shareAsText() {
     else showToast('Копирование недоступно');
 }
 
+// ============ СОВЕТ ИИ (встроенный анализатор, работает офлайн) ============
+function wrapCanvasText(ctx, text, maxWidth) {
+    const words = String(text).split(' ');
+    const lines = [];
+    let line = '';
+    words.forEach(w => {
+        const test = line ? line + ' ' + w : w;
+        if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; }
+        else line = test;
+    });
+    if (line) lines.push(line);
+    return lines;
+}
+
+function aiBestHourText() {
+    const hours = getHourlyStats().filter(x => x.earnPerDay > 0).sort((a, b) => b.earnPerDay - a.earnPerDay);
+    return hours.length ? String(hours[0].h).padStart(2, '0') + ':00' : 'утро';
+}
+
+function buildAiAdvice(mode) {
+    mode = mode || 'summary';
+    const out = [];
+    const d = getSummaryData(), s = d.stats;
+    const hasData = s.doneCount > 0 || s.cancelledCount > 0;
+    if (!hasData) return ['Данных пока мало — выполните заказы, и я разберу ваши часы, дни и пробег.'];
+    if (mode === 'summary') {
+        const durSec = d.durSec || 0;
+        const onOrders = durSec > 0 ? Math.round((s.totalTime || 0) / durSec * 100) : 0;
+        const paidPct = s.totalKm > 0.05 ? Math.round((state.shiftPaidKm || 0) / s.totalKm * 100) : null;
+        out.push('Смена: ' + s.doneCount + ' ' + plural(s.doneCount, 'заказ', 'заказа', 'заказов') + ', ' + (s.earnPerHour != null ? Math.round(s.earnPerHour) : 0) + ' ₽/ч, на заказах ' + onOrders + '% времени.');
+        if (paidPct != null && paidPct < 60) out.push('Бесплатный пробег ' + (100 - paidPct) + '% — выше нормы. Планируйте следующий заказ до сдачи текущего, чтобы не ехать порожняком.');
+        if (durSec > 0 && onOrders < 45) out.push('Почти ' + (100 - onOrders) + '% смены без заказов. Возьмите старт ближе к сильному часу — ' + aiBestHourText() + '.');
+        if (s.perKmFact != null && s.fuelPerKm != null && s.perKmFact < s.fuelPerKm * 3) out.push('Топливо съедает ' + Math.round(s.fuelPerKm / Math.max(1, s.perKmFact) * 100) + '% заработка с километра — короче простои, длиннее платные километры.');
+        if (out.length === 1) out.push('Показатели в норме: держите темп и следите за бесплатным пробегом.');
+        return out.slice(0, 4);
+    }
+    if (mode === 'hours') {
+        const hours = getHourlyStats().filter(x => x.earnPerDay > 0).sort((a, b) => b.earnPerDay - a.earnPerDay);
+        if (!hours.length) return ['Данных пока мало — выполните заказы, и я найду ваши сильные часы.'];
+        const top = hours[0];
+        out.push('Сильный час — ' + String(top.h).padStart(2, '0') + ':00: ' + Math.round(top.earnPerDay) + ' ₽/ч, ' + top.ordersPerDay.toFixed(1) + ' ' + plural(top.ordersPerDay, 'заказ', 'заказа', 'заказов') + '.');
+        const tail = hours.slice(1).filter(x => x.earnPerDay < top.earnPerDay * 0.4).sort((a, b) => a.earnPerDay - b.earnPerDay);
+        if (tail.length) out.push('Слабое время — ' + String(tail[0].h).padStart(2, '0') + ':00 (' + Math.round(tail[0].earnPerDay) + ' ₽/ч): в эти часы лучше отдыхать или заправляться.');
+        out.push('Ставьте смену так, чтобы ' + String(top.h).padStart(2, '0') + ':00 попадал в разгар работы.');
+        return out.slice(0, 3);
+    }
+    if (mode === 'days') {
+        const days = getWeekdayStats().filter(x => x.earnPerDay > 0).sort((a, b) => b.earnPerDay - a.earnPerDay);
+        if (!days.length) return ['Данных пока мало — отработайте несколько смен, и я сравню дни недели.'];
+        const best = days[0], worst = days[days.length - 1];
+        out.push('Лучший день — ' + best.name + ': ' + Math.round(best.earnPerDay) + ' ₽ за смену.');
+        if (days.length > 1 && worst.earnPerDay < best.earnPerDay * 0.55) out.push(worst.name + ' даёт всего ' + Math.round(worst.earnPerDay) + ' ₽ — на ' + Math.round((1 - worst.earnPerDay / best.earnPerDay) * 100) + '% меньше лучшего дня. Такую смену стоит двигать.');
+        else if (days.length > 1) out.push(worst.name + ' держится близко к лидеру — дни у вас ровные.');
+        return out.slice(0, 3);
+    }
+    return out;
+}
+
+function drawAiBlock(ctx, lines, W, y0) {
+    ctx.strokeStyle = 'rgba(197,160,89,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(80, y0); ctx.lineTo(W - 80, y0); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#c5a059';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.fillText('СОВЕТ ИИ', W / 2, y0 + 62);
+    let ay = y0 + 110;
+    lines.forEach(l => {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = l.head ? '#f5d78e' : '#d0d0d0';
+        ctx.font = (l.head ? 'bold ' : '') + '28px sans-serif';
+        ctx.fillText(l.text, 90, ay);
+        ay += 40;
+    });
+}
+
 function shareAsImage() {
     const d = getSummaryData(), s = d.stats;
     const rub = d.rub;
 
     const canvas = document.getElementById('shareCanvas');
     const ctx = canvas.getContext('2d');
+    ctx.font = '30px sans-serif';
+    const aiFlat = [];
+    buildAiAdvice('summary').forEach((t, i) => {
+        wrapCanvasText(ctx, t, 920).forEach((line, j) => aiFlat.push({ text: line, head: i === 0 && j === 0 }));
+    });
+    if (aiFlat.length) canvas.height = 1780 + 130 + aiFlat.length * 44 + 40;
     const W = canvas.width, H = canvas.height;
 
     const grad = ctx.createLinearGradient(0, 0, 0, H);
@@ -2565,9 +2712,30 @@ function shareAsImage() {
         ctx.fillText('(расчётно)', W/2, 1640);
     }
 
-    ctx.fillStyle = '#5a5a5a';
-    ctx.font = '26px sans-serif';
-    ctx.fillText('Курьер • ' + TARIFF.city, W/2, 1700);
+    if (aiFlat.length) {
+        ctx.strokeStyle = 'rgba(197,160,89,0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(80, 1745); ctx.lineTo(W-80, 1745); ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#c5a059';
+        ctx.font = 'bold 40px sans-serif';
+        ctx.fillText('СОВЕТ ИИ', W/2, 1807);
+        let ay = 1855;
+        aiFlat.forEach(l => {
+            ctx.textAlign = 'left';
+            ctx.fillStyle = l.head ? '#f5d78e' : '#d0d0d0';
+            ctx.font = (l.head ? 'bold ' : '') + '30px sans-serif';
+            ctx.fillText(l.text, 95, ay);
+            ay += 44;
+        });
+        ctx.fillStyle = '#5a5a5a';
+        ctx.font = '26px sans-serif';
+        ctx.fillText('Курьер • ' + TARIFF.city, W/2, 1860 + aiFlat.length * 44);
+    } else {
+        ctx.fillStyle = '#5a5a5a';
+        ctx.font = '26px sans-serif';
+        ctx.fillText('Курьер • ' + TARIFF.city, W/2, 1700);
+    }
 
     const fname = 'shift-' + d.dateStr.replace(/\./g, '-') + '.png';
     canvas.toBlob(blob => {
@@ -3031,7 +3199,15 @@ function rr(ctx, x, y, w, h, r) {
 
 function drawHourGraph() {
     const canvas = document.getElementById('hourGraphCanvas');
-    const ctx = canvas.getContext('2d');
+    let ctx = canvas.getContext('2d');
+    ctx.font = '28px sans-serif';
+    const aiFlatH = [];
+    buildAiAdvice('hours').forEach((t, k) => {
+        wrapCanvasText(ctx, t, 940).forEach((line, m) => aiFlatH.push({ text: line, head: k === 0 && m === 0 }));
+    });
+    const advH = aiFlatH.length ? 130 + aiFlatH.length * 40 : 0;
+    canvas.height = 1300 + advH;
+    ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
 
     const grad = ctx.createLinearGradient(0, 0, 0, H);
@@ -3054,7 +3230,7 @@ function drawHourGraph() {
     const hours = getHourlyStats();
     const best = hours.reduce((m, x) => x.earnPerDay > m.earnPerDay ? x : m, hours[0]);
 
-    const baseY = H - 340, topY = 240, left = 70, right = W - 70;
+    const baseY = H - 340 - advH, topY = 240, left = 70, right = W - 70;
     const bw = (right - left) / 24;
 
     // базовая линия
@@ -3071,7 +3247,10 @@ function drawHourGraph() {
         ctx.fillText('Данных пока нет — выполните заказы', W / 2, (topY + baseY) / 2);
         ctx.fillStyle = '#5a5a5a';
         ctx.font = '26px sans-serif';
-        ctx.fillText('Курьер • ' + TARIFF.city, W / 2, H - 90);
+        if (aiFlatH.length) drawAiBlock(ctx, aiFlatH, W, 1195);
+    ctx.fillStyle = '#5a5a5a';
+    ctx.font = '26px sans-serif';
+    ctx.fillText('Курьер • ' + TARIFF.city, W / 2, aiFlatH.length ? 1305 + aiFlatH.length * 40 + 45 : H - 90);
         return;
     }
 
@@ -3104,16 +3283,19 @@ function drawHourGraph() {
     const hh = String(best.h).padStart(2, '0');
     ctx.fillStyle = '#c5a059';
     ctx.font = 'bold 34px sans-serif';
-    ctx.fillText('Лучший час: ' + hh + ':00 — ' + Math.round(best.earnPerDay) + ' ₽/ч', W / 2, H - 250);
+    ctx.fillText('Лучший час: ' + hh + ':00 — ' + Math.round(best.earnPerDay) + ' ₽/ч', W / 2, H - 250 - advH);
     ctx.fillStyle = '#cfcfcf';
     ctx.font = '30px sans-serif';
-    ctx.fillText('В среднем ' + best.ordersPerDay.toFixed(1) + ' ' + plural(best.ordersPerDay.toFixed(1), 'заказ', 'заказа', 'заказов') + ' в этот час', W / 2, H - 198);
+    ctx.fillText('В среднем ' + best.ordersPerDay.toFixed(1) + ' ' + plural(best.ordersPerDay.toFixed(1), 'заказ', 'заказа', 'заказов') + ' в этот час', W / 2, H - 198 - advH);
     ctx.fillStyle = '#7a7a7a';
     ctx.font = '24px sans-serif';
-    ctx.fillText('Доход часа делится на число смен, когда он был рабочим', W / 2, H - 150);
+    ctx.fillText('Доход часа делится на число смен, когда он был рабочим', W / 2, H - 150 - advH);
     ctx.fillStyle = '#5a5a5a';
     ctx.font = '26px sans-serif';
-    ctx.fillText('Курьер • ' + TARIFF.city, W / 2, H - 90);
+    if (aiFlatH.length) drawAiBlock(ctx, aiFlatH, W, 1195);
+    ctx.fillStyle = '#5a5a5a';
+    ctx.font = '26px sans-serif';
+    ctx.fillText('Курьер • ' + TARIFF.city, W / 2, aiFlatH.length ? 1305 + aiFlatH.length * 40 + 45 : H - 90);
 }
 
 function openHourGraph() {
@@ -3209,7 +3391,15 @@ function getWeekdayStats() {
 
 function drawDayGraph() {
     const canvas = document.getElementById('dayGraphCanvas');
-    const ctx = canvas.getContext('2d');
+    let ctx = canvas.getContext('2d');
+    ctx.font = '28px sans-serif';
+    const aiFlatD = [];
+    buildAiAdvice('days').forEach((t, k) => {
+        wrapCanvasText(ctx, t, 940).forEach((line, m) => aiFlatD.push({ text: line, head: k === 0 && m === 0 }));
+    });
+    const advD = aiFlatD.length ? 130 + aiFlatD.length * 40 : 0;
+    canvas.height = 1300 + advD;
+    ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
 
     const grad = ctx.createLinearGradient(0, 0, 0, H);
@@ -3232,7 +3422,7 @@ function drawDayGraph() {
     const days = getWeekdayStats();
     const best = days.reduce((m, x) => x.earnPerDay > m.earnPerDay ? x : m, days[0]);
 
-    const baseY = H - 340, topY = 240, left = 70, right = W - 70;
+    const baseY = H - 340 - advD, topY = 240, left = 70, right = W - 70;
     const bw = (right - left) / 7;
 
     ctx.strokeStyle = 'rgba(197,160,89,0.3)';
@@ -3248,7 +3438,10 @@ function drawDayGraph() {
         ctx.fillText('Данных пока нет — выполните заказы', W / 2, (topY + baseY) / 2);
         ctx.fillStyle = '#5a5a5a';
         ctx.font = '26px sans-serif';
-        ctx.fillText('Курьер • ' + TARIFF.city, W / 2, H - 90);
+        if (aiFlatD.length) drawAiBlock(ctx, aiFlatD, W, 1195);
+    ctx.fillStyle = '#5a5a5a';
+    ctx.font = '26px sans-serif';
+    ctx.fillText('Курьер • ' + TARIFF.city, W / 2, aiFlatD.length ? 1305 + aiFlatD.length * 40 + 45 : H - 90);
         return;
     }
 
@@ -3277,13 +3470,16 @@ function drawDayGraph() {
 
     ctx.fillStyle = '#c5a059';
     ctx.font = 'bold 34px sans-serif';
-    ctx.fillText('Лучший день: ' + best.name + ' — ' + Math.round(best.earnPerDay) + ' ₽/смена', W / 2, H - 250);
+    ctx.fillText('Лучший день: ' + best.name + ' — ' + Math.round(best.earnPerDay) + ' ₽/смена', W / 2, H - 250 - advD);
     ctx.fillStyle = '#cfcfcf';
     ctx.font = '30px sans-serif';
-    ctx.fillText('В среднем ' + best.ordersPerDay.toFixed(1) + ' ' + plural(best.ordersPerDay.toFixed(1), 'заказ', 'заказа', 'заказов'), W / 2, H - 200);
+    ctx.fillText('В среднем ' + best.ordersPerDay.toFixed(1) + ' ' + plural(best.ordersPerDay.toFixed(1), 'заказ', 'заказа', 'заказов'), W / 2, H - 200 - advD);
     ctx.fillStyle = '#5a5a5a';
     ctx.font = '26px sans-serif';
-    ctx.fillText('Курьер • ' + TARIFF.city, W / 2, H - 90);
+    if (aiFlatD.length) drawAiBlock(ctx, aiFlatD, W, 1195);
+    ctx.fillStyle = '#5a5a5a';
+    ctx.font = '26px sans-serif';
+    ctx.fillText('Курьер • ' + TARIFF.city, W / 2, aiFlatD.length ? 1305 + aiFlatD.length * 40 + 45 : H - 90);
 }
 
 function openDayGraph() {
